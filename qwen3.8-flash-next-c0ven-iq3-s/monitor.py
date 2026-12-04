@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""c0ven 终端监控, 版式照 Strata 的 Overview: 标题行 + 横线 + 四列信息块 (大数字/副行/sparkline)
-+ 最近请求表, 宽度上限 110 列。速率与比值一律取 /metrics 的 derived/计数 (实时那栏是计数的窗口差分), 不用墙钟差。
-用法: monitor.py [URL] [--interval 1]
-
-刷新方式 (照 Strata: 轮询与绘制分开, 谁都不等谁):
-- /metrics 由后台线程抓, 渲染循环不等网络 (引擎忙时抓取会超过 2s);
-- 整页只在数据/终端尺寸变化时渲染一次, 按键只换切片不重新渲染;
-- 自己画屏 (Painter), 每帧只重画内容变了的行, 所以没有 rich Live 那种 4 次/秒整屏重写。
-两块大屏的大数字是实时速率 (Rates): 最近 3*interval 内的 core 计数器差分, 与平均同口径; 没跑的那一相就是 0。
-"""
 
 from __future__ import annotations
 
@@ -43,8 +33,6 @@ SCROLL_STEP = 5
 STATE_STYLE = {"LIVE": f"bold {ACCENT}", "STALE": f"bold {AMBER}", "DISCONNECTED": f"bold {RED}"}
 
 class Poller:
-    """后台抓 /metrics (和一次 /props), 只留最新一份; 抓取慢或超时不影响界面。"""
-
     def __init__(self, url: str, interval: float) -> None:
         self.url = url
         self.interval = interval
@@ -69,7 +57,7 @@ class Poller:
             else:
                 with self.lock:
                     if not payload.get("core") and self._payload:
-                        # 引擎在跑长提示时 STATS 会超时 (实测 11s 不答), totals 还活着: 只保住上一份 core
+                        # 引擎跑长提示时 STATS 会超时, totals 仍在: 沿用上一份 core
                         payload = {**payload, "core": self._payload["core"],
                                    "derived": self._payload.get("derived") or {}}
                     self._payload = payload
@@ -106,7 +94,7 @@ def opt(v: object) -> float | None:
 
 
 def api_values(m: dict) -> dict:
-    """速率与比值全部来自 API: derived 里有的直接用; 解码总速率由计数算 (卡时, 不涉及刷新间隔)。"""
+    """速率取 API 的 derived/计数, 不用墙钟差。"""
     core = m.get("core", {}) or {}
     der = m.get("derived", {}) or {}
     tot = m.get("totals", {}) or {}
@@ -153,8 +141,6 @@ def api_values(m: dict) -> dict:
 
 
 class History:
-    """最近 16 个样本, 只画 sparkline。"""
-
     KEYS = ("decode_tps", "prompt_tps", "last_decode_tps", "last_prompt_tps",
             "live_decode_tps", "live_prompt_tps",
             "step_ms", "round_ms", "busy_share", "ngram_hit", "miss_per_row")
@@ -172,9 +158,6 @@ class History:
 
 
 class Rates:
-    """实时速率: 和平均同一口径 (tokens / 卡时), 只是分子分母都取最近 window_s 内的计数器差分
-    (engine_api.h: 读法就是取两次快照做差)。最近两轮没动的那一相直接归 0, 免得相位结束后还挂着旧数。"""
-
     DECODE_NS = ("step_ns", "round_ns", "lookup_ns")
     DECODE_TOKENS = ("steps", "rounds", "layer_accepted", "lookup_accepted")
     COUNTERS = DECODE_NS + DECODE_TOKENS + ("prompt_ns", "prompt_rows")
@@ -209,8 +192,6 @@ class Rates:
 
 
 class RecentLog:
-    """API 的 recent 只返回最后 12 条; 每轮和本地已有记录对齐后追加, 最多留 30 条。"""
-
     MAX = 30
 
     def __init__(self) -> None:
@@ -227,7 +208,6 @@ class RecentLog:
 
 
 def spark(values: list, width: int, color: str = ACCENT) -> Text:
-    """一行 block 字符画最近 width 个样本; 无样本时为空格。"""
     vals = list(values)[-width:]
     present = [v for v in vals if v is not None]
     if not present:
@@ -259,7 +239,6 @@ def pct(v: float | None) -> str:
     return "--" if v is None else f"{v * 100:.1f}%"
 
 
-# 7x10 像素点阵, 每两行像素压进一行字符 (▀▄█)
 _DIGITS: dict[str, tuple[str, ...]] = {
     "0": (" ####  ", "##  ## ", "##  ## ", "##  ## ", "##  ## ",
           "##  ## ", "##  ## ", "##  ## ", "##  ## ", " ####  "),
@@ -296,7 +275,6 @@ def _halves(top: str, bottom: str) -> str:
 
 
 def big_rate(value: float | None, color: str = ACCENT) -> list[Text]:
-    """五排数码管 (10 行像素压成 5 行); 超过 9 位退回纯文本。"""
     label = f"{value:,.1f}" if value is not None else "--"
     if value is None or len(label) > 9:
         return [Text(label + " tok/s", style=f"bold {color}")]
@@ -305,7 +283,6 @@ def big_rate(value: float | None, color: str = ACCENT) -> list[Text]:
 
 
 def kv(label: str, value: str) -> Text:
-    """副行: 标签暗色, 数值默认前景 (比标题亮)。"""
     return Text.assemble(Text(label, style="dim"), Text(value, style="default"))
 
 
@@ -342,7 +319,6 @@ def phase(live: dict, state: str) -> tuple[str, str]:
 
 
 def sampling(props: dict | None) -> str:
-    """模型自带的采样默认值 (/props 的 generation_settings), 缺的字段不写。"""
     gen = (props or {}).get("generation_settings") or {}
     pairs = (
         ("temp", f"{num(gen['temperature']):.2f}" if "temperature" in gen else ""),
@@ -355,7 +331,6 @@ def sampling(props: dict | None) -> str:
 
 
 def model_panel(props: dict | None, name: str | None, eng: dict, up_s: float, width: int) -> Panel:
-    """模型与生成配置 (/props, /v1/models), 版式同 Hardware。"""
     t = Table.grid(padding=(0, 2))
     t.add_column(width=8)
     t.add_column()
@@ -417,7 +392,6 @@ def k(v: float | None, digits: int = 1) -> str:
 
 def speed_tile(title: str, digits: list[Text], note: Text, note2: Text, series: Text,
                width: int | None = None) -> Panel:
-    """与 Strata tile 同构: 标题 (标签) / 大数字 / 两行说明 / 走势。"""
     body = Text(no_wrap=True, overflow="crop")
     for row in digits:
         body.append_text(row)
@@ -432,9 +406,7 @@ def speed_tile(title: str, digits: list[Text], note: Text, note2: Text, series: 
                  **({"width": width} if width else {}))
 
 
-def tiles(m: dict, live: dict, hist: History, core: dict, eng: dict, width: int,
-          interval: float) -> tuple:
-    """两行四列等宽小格子, 上面两块速度大屏。"""
+def tiles(live: dict, hist: History, core: dict, width: int) -> tuple:
     tile_w = max(18, (width - 3) // 4)
     inner = max(6, tile_w - 4)
     block_w = 2 * tile_w + 1
@@ -513,7 +485,7 @@ def finish_style(finish: object) -> str:
 
 
 def req_pp(r: dict) -> str:
-    """与 engine 的 prompt_tokens_per_sec 一致: 缓存命中的前缀不读, 不算进提示速度。"""
+    """缓存命中的前缀不读, 与 engine 的 prompt_tokens_per_sec 一致。"""
     pm, pt_, cached = num(r.get("prompt_ms")), n(r.get("prompt_tokens")), n(r.get("cached_tokens"))
     return f"{max(0, pt_ - cached) / pm * 1000:,.0f}" if pm > 0 else "--"
 
@@ -524,18 +496,16 @@ def req_tg(r: dict) -> str:
 
 
 def _f(v: object) -> str:
-    """fit_* 的一部分: "-" 和空值显示为 —, 下划线换成空格。"""
     text = str(v if v is not None else "")
     return "" if text in ("", "-") else text.replace("_", " ")
 
 
 def gbs(v: str) -> str:
-    """45.5GB/s -> 45.5 GB/s, 单位前留空格。"""
     return v.replace("GB/s", " GB/s")
 
 
 def _fit(raw: object) -> list[str]:
-    """host/plan/core 三段; 数值里的 GB/s 不能被当成分隔符。"""
+    """数值里的 GB/s 不能被当成分隔符。"""
     parts = str(raw or "").split("/")
     out: list[str] = []
     i = 0
@@ -549,8 +519,7 @@ def _fit(raw: object) -> list[str]:
     return out
 
 
-def facts(m: dict, live: dict, core: dict, eng: dict, width: int) -> tuple[Panel, Panel]:
-    """硬件面板 (卡/内存/CPU/拷贝) 和统计面板 (载入/窗口/draft), 都放在各自的位置。"""
+def facts(m: dict, core: dict, eng: dict, width: int) -> tuple[Panel, Panel]:
     def sheet() -> tuple[Table, object]:
         t = Table.grid(padding=(0, 2))
         t.add_column(width=6)
@@ -673,8 +642,8 @@ def render(m: dict, live: dict, hist: History, state: str,
     core = m.get("core", {})
     eng = m.get("engine", {})
     up_s = num(core.get("up_ns")) / 1e9
-    hero, grid = tiles(m, live, hist, core, eng, width, interval)
-    stats, hardware = facts(m, live, core, eng, width)
+    hero, grid = tiles(live, hist, core, width)
+    stats, hardware = facts(m, core, eng, width)
     body = Table.grid()
     body.add_column(width=width)
     body.add_row(hero)
@@ -690,8 +659,7 @@ def render(m: dict, live: dict, hist: History, state: str,
 
 
 class Painter:
-    """自己画屏: doc 是已经渲染好的整页行, 每帧只重写内容和上屏不同的行, 滚动只换切片。
-    行首带绝对定位, 所以不依赖游标状态; 终端尺寸一变就整屏重画。"""
+    """行首绝对定位, 不依赖游标状态; 终端尺寸变化整屏重画。"""
 
     def __init__(self, console: Console) -> None:
         self.console = console
@@ -735,8 +703,6 @@ class Painter:
 
 
 class Keys:
-    """cbreak 模式读按键, 退出时还原本来的终端设置。"""
-
     SEQS = ((b"\x1b[A", "up"), (b"\x1bOA", "up"), (b"\x1b[B", "down"), (b"\x1bOB", "down"),
             (b"\x1b[5~", "pgup"), (b"\x1b[6~", "pgdn"),
             (b"\x1b[H", "home"), (b"\x1bOH", "home"), (b"\x1b[F", "end"), (b"\x1bOF", "end"))
