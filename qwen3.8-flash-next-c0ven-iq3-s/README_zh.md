@@ -3,15 +3,15 @@
 [English](README.md)
 
 c0ven 官方只发 Docker 镜像，这里把它的构建步骤搬到本机 Fedora：源码在本目录 `opt/c0ven`（这份 checkout 的版本由你
-自己管理），ggml 用 `opt/llama.cpp`，`build.sh` 校验 `opt/llama.cpp/.c0ven-commit` 等于钉死的 `LLAMA_COMMIT`
+自己管理），ggml 用 `opt/llama.cpp`，`build.sh` 校验它的 git HEAD 等于 c0ven 引用的 `LLAMA_COMMIT`
 （llama.cpp@3cf03257，与官方镜像一致）；Python 依赖用 uv 0.12.22 装进本目录 `.venv`。
 
 ## 使用
 
 ```bash
-./build.sh    # 编译，产物在 build/，AOT kernel 目标 acm-g10
-./start.sh    # 启动服务 (127.0.0.1:8080)
-./test.sh     # 测 PP、TG，并打解码 counters
+make build    # 编译，产物在 build/，AOT kernel 目标 acm-g10
+make start    # 启动服务 (127.0.0.1:8080)
+make bench    # 推理速度基准, pp/tg 分开
 ```
 
 系统依赖：`oneapi-level-zero-devel`、`intel-ocloc`（本机 26.35，c0ven 钉 26.40）、python3.14。
@@ -30,7 +30,7 @@ copy-engine BAR-to-BAR 传输会让整机复位。
 
 ## 结果
 
-IQ3_S、200K context、`--checkpoints=32`、`--table-cache`，`test.sh` 五次取平均：**PP 395.6 tok/s**（15828-token 提示，
+IQ3_S，`bench.py` 五次取平均：**PP 395.6 tok/s**（15828-token 提示，
 首 token 39.88-40.31s，五次 392.6-396.9 tok/s，中位数 395.9）、**TG 23.0 tok/s**（短提示、1024 token，五次
 21.4-25.1 tok/s，中位数 22.5）。解码 counters：1913 round，每 round 3.24 行、82.5 ms、产出 2.32 token；drafts 4282、
 accepted 2532（59.1%），lookup 一次没生成，draft 全来自 DFlash；draft pass 2585 次 25.9s，swap 608 轮 10.1s。

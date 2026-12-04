@@ -1,6 +1,4 @@
 #!/bin/bash
-# 在本机编译 c0ven (C++ 核心 + ocloc 预编译 kernel + Python 前端), 复刻 Dockerfile 的 serve 阶段
-# 用法: ./build.sh
 
 set -euo pipefail
 
@@ -26,11 +24,11 @@ fi
 command -v ocloc >/dev/null || err "缺 ocloc, 安装: sudo dnf install intel-ocloc"
 [[ -f "$MODEL_FILE" ]] || err "找不到模型 $MODEL_FILE"
 
-# ggml 直接用 opt/llama.cpp, 它的 commit 必须等于 LLAMA_COMMIT; 不再从外部仓库解包
+# ggml 直接用 opt/llama.cpp, 它的 git HEAD 必须等于 c0ven 引用的 LLAMA_COMMIT
 ggml_dir="$LLAMA_CPP_DIR"
 [[ -d "$ggml_dir/ggml" ]] || err "找不到 ggml 源码 $ggml_dir/ggml"
-[[ "$(cat "$ggml_dir/.c0ven-commit" 2>/dev/null)" = "$LLAMA_COMMIT" ]] ||
-    err "$ggml_dir 不是 llama.cpp@${LLAMA_COMMIT:0:8} (换版本后重写 $ggml_dir/.c0ven-commit)"
+[[ "$(git -C "$ggml_dir" rev-parse HEAD 2>/dev/null)" = "$LLAMA_COMMIT" ]] ||
+    err "$ggml_dir 的 git HEAD 不是 llama.cpp@${LLAMA_COMMIT:0:8} (按 Dockerfile 浅克隆该 commit)"
 
 # pyproject 要求 uv 版本精确匹配, 系统 uv 版本不同时装一份到本目录
 uv="$(command -v uv || true)"

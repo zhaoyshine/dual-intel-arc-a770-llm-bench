@@ -1,7 +1,4 @@
 #!/bin/bash
-# 启动 c0ven 服务 (Qwen3.8-Flash-Next GSQ-RCO IQ3_S, OpenAI + Anthropic 兼容)
-# 依赖: ./build.sh 编出的 build/core/libengine.so
-# 用法: ./start.sh
 
 set -euo pipefail
 
@@ -16,9 +13,11 @@ err() { echo "错误: $*" >&2; exit 1; }
 
 mkdir -p "$ENGINE_CACHE_DIR"
 
-# ADR-0002 的环境: 设备 0 固定为 PCI 地址低的卡; sysman 读每卡剩余显存
 export ZE_ENABLE_PCI_ID_DEVICE_ORDER=1
 export ZES_ENABLE_SYSMAN=1
+export ENGINE_TRACE_KERNELS=1
+export ENGINE_TRACE_STEPS=64
+export EnableDeferBacking=0
 export ENGINE_LIBRARY="$BUILD_DIR/core/libengine.so"
 export ENGINE_CACHE_DIR
 export PYTHONPATH="$C0VEN_DIR"
