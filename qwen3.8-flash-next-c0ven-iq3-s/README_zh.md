@@ -11,7 +11,8 @@ c0ven 官方只发 Docker 镜像，这里把它的构建步骤搬到本机 Fedor
 ```bash
 make build    # 编译，产物在 build/，AOT kernel 目标 acm-g10
 make start    # 启动服务 (127.0.0.1:8080)
-make bench    # 推理速度基准, pp/tg 分开
+make bench-prompt   # 推理速度基准：长提示 prefill
+make bench-decode   # 推理速度基准：短提示纯 decode
 ```
 
 系统依赖：`oneapi-level-zero-devel`、`intel-ocloc`（本机 26.35，c0ven 钉 26.40）、python3.14。
@@ -26,11 +27,11 @@ staging 走 CPU 映射的 1D 拷贝（不再用 2D arena 拷贝）。跨卡 peer
 `start.sh` 设 `ENGINE_NO_P2P=1`，core 因此跳过 peer 探测：本机 Zen 桥的 `zeDeviceCanAccessPeer` 为真，探测里的
 copy-engine BAR-to-BAR 传输会让整机复位。
 
-`config.sh` 传 `--no-vision`：vision 模块有 Alchemist 版本，模型目录里没有 `mmproj-*.gguf`。
+视觉已加载：`mmproj-Qwen3.8-Flash-Next-BF16.gguf` 放在模型目录里，`config.sh` 不再传 `--no-vision`；vision 模块有 Alchemist 版本。
 
 ## 结果
 
-IQ3_S，`bench.py` 五次取平均：**PP 395.6 tok/s**（15828-token 提示，
-首 token 39.88-40.31s，五次 392.6-396.9 tok/s，中位数 395.9）、**TG 23.0 tok/s**（短提示、1024 token，五次
+IQ3_S，`bench.py prompt` 与 `bench.py decode` 各五次取平均：**Prompt 395.6 tok/s**（15828-token 提示，
+首 token 39.88-40.31s，五次 392.6-396.9 tok/s，中位数 395.9）、**Decode 23.0 tok/s**（短提示、1024 token，五次
 21.4-25.1 tok/s，中位数 22.5）。解码 counters：1913 round，每 round 3.24 行、82.5 ms、产出 2.32 token；drafts 4282、
 accepted 2532（59.1%），lookup 一次没生成，draft 全来自 DFlash；draft pass 2585 次 25.9s，swap 608 轮 10.1s。

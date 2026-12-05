@@ -18,9 +18,10 @@ from typing import Iterator
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8080"
 DEFAULT_RUNS = 3
-DEFAULT_PP_LINES = 880
-DEFAULT_TG_TOKENS = 1024
+DEFAULT_PROMPT_LINES = 880
+DEFAULT_DECODE_TOKENS = 1024
 HEALTH_TIMEOUT = 120
+HEALTH_INTERVAL = 3
 TERM_GRACE = 60
 REQUEST_TIMEOUT = 3600
 
@@ -30,8 +31,8 @@ class RunResult:
     prompt_tokens: int
     completion_tokens: int
     cached_tokens: int
-    pp_tok_s: float
-    tg_tok_s: float
+    prompt_tok_s: float
+    decode_tok_s: float
 
 
 def build_prompt(lines: int, tail: str) -> str:
@@ -69,22 +70,22 @@ def stream_chat(base_url: str, model: str, prompt: str,
                 usage = chunk["usage"]
     if not usage.get("prompt_tokens"):
         raise RuntimeError("响应里没有 usage, 需要 stream_options.include_usage")
-    pp = usage.get("prompt_tokens_per_sec")
-    if pp is None:
-        raise RuntimeError("服务端 usage 未回传 prompt_tokens_per_sec, 无法给出 pp")
+    prompt_tok_s = usage.get("prompt_tokens_per_sec")
+    if prompt_tok_s is None:
+        raise RuntimeError("服务端 usage 未回传 prompt_tokens_per_sec, 无法给出 prompt 速度")
     completion = int(usage["completion_tokens"])
-    tg = usage.get("completion_tokens_per_sec")
-    if tg is None:
-        tg = float("nan") if completion <= 1 else None
-        if tg is None:
-            raise RuntimeError("服务端 usage 未回传 completion_tokens_per_sec, 无法给出 tg")
+    decode_tok_s = usage.get("completion_tokens_per_sec")
+    if decode_tok_s is None:
+        decode_tok_s = float("nan") if completion <= 1 else None
+        if decode_tok_s is None:
+            raise RuntimeError("服务端 usage 未回传 completion_tokens_per_sec, 无法给出 decode 速度")
     cached = int((usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0))
     return RunResult(
         prompt_tokens=int(usage["prompt_tokens"]),
         completion_tokens=completion,
         cached_tokens=cached,
-        pp_tok_s=float(pp),
-        tg_tok_s=float(tg),
+        prompt_tok_s=float(prompt_tok_s),
+        decode_tok_s=float(decode_tok_s),
     )
 
 
@@ -103,8 +104,17 @@ def server(base_url: str, start_cmd: str | None) -> Iterator[None]:
         yield
         return
     if not start_cmd:
-        sys.exit(f"错误: {base_url} 上没有服务, "
-                 "用 --start CMD 启动 (如 --start ./start.sh)")
+        print(f"== 等待服务 {base_url} 就绪, 每 {HEALTH_INTERVAL}s 检测一次 ==")
+        deadline = time.monotonic() + HEALTH_TIMEOUT
+        while time.monotonic() < deadline:
+            time.sleep(HEALTH_INTERVAL)
+            if healthy(base_url):
+                break
+        else:
+            sys.exit(f"错误: {HEALTH_TIMEOUT}s 内未检测到服务 {base_url}, "
+                     "用 --start CMD 启动 (如 --start ./start.sh)")
+        yield
+        return
     print(f"== 启动服务: {start_cmd} ==")
     proc = subprocess.Popen(shlex.split(start_cmd),
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -132,7 +142,7 @@ def server(base_url: str, start_cmd: str | None) -> Iterator[None]:
 def check_cache(r: RunResult) -> None:
     if r.cached_tokens > max(r.prompt_tokens // 100, 8):
         sys.exit(f"错误: 本轮 {r.cached_tokens}/{r.prompt_tokens} tok 命中前缀缓存, "
-                 "pp 不可信; 确认每次提示首 token 不同")
+                 "prompt 速度不可信; 确认每次提示首 token 不同")
 
 
 def summarize(values: list[float]) -> None:
@@ -144,58 +154,84 @@ def summarize(values: list[float]) -> None:
           f"中位 {statistics.median(values):,.1f} tok/s")
 
 
-def bench_pp(base_url: str, model: str, lines: int, tail: str,
-             runs: int) -> None:
-    print(f"== pp (长提示 prefill, {lines} 行) ({runs} 次) ==")
+def bench_prompt(base_url: str, model: str, lines: int, tail: str,
+                 runs: int) -> None:
+    print(f"== prompt (长提示 prefill, {lines} 行) ({runs} 次) ==")
     values: list[float] = []
     for i in range(runs):
         r = stream_chat(base_url, model, build_prompt(lines, tail), 1)
         check_cache(r)
-        values.append(r.pp_tok_s)
+        values.append(r.prompt_tok_s)
         print(f"  run {i + 1}: prompt {r.prompt_tokens} tok "
               f"(cached {r.cached_tokens}), completion {r.completion_tokens} tok, "
-              f"pp {r.pp_tok_s:,.1f} tok/s")
-    print(f"  pp (prompt {r.prompt_tokens} tok)")
+              f"prompt {r.prompt_tok_s:,.1f} tok/s")
+    print(f"  prompt (prompt {r.prompt_tokens} tok)")
     summarize(values)
 
 
-def bench_tg(base_url: str, model: str, tail: str, max_tokens: int,
-             runs: int) -> None:
-    print(f"== tg (短提示纯 decode, max_tokens={max_tokens}) ({runs} 次) ==")
+def bench_decode(base_url: str, model: str, tail: str, max_tokens: int,
+                 runs: int) -> None:
+    print(f"== decode (短提示纯 decode, max_tokens={max_tokens}) ({runs} 次) ==")
     values: list[float] = []
     for i in range(runs):
         r = stream_chat(base_url, model, build_prompt(1, tail), max_tokens)
-        values.append(r.tg_tok_s)
-        shown = "n/a" if r.tg_tok_s != r.tg_tok_s else f"{r.tg_tok_s:,.1f} tok/s"
+        values.append(r.decode_tok_s)
+        shown = ("n/a" if r.decode_tok_s != r.decode_tok_s
+                 else f"{r.decode_tok_s:,.1f} tok/s")
         print(f"  run {i + 1}: prompt {r.prompt_tokens} tok "
               f"(cached {r.cached_tokens}), completion {r.completion_tokens} tok, "
-              f"tg {shown}")
-    print("  tg")
+              f"decode {shown}")
+    print("  decode")
     summarize(values)
+
+
+def add_common_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
+    parser.add_argument("--model", default="default")
+    parser.add_argument("--runs", type=int, default=DEFAULT_RUNS)
+    parser.add_argument("--start", metavar="CMD", default=None,
+                        help="无现成服务时的启动命令, 测完自动停")
+
+
+def run_prompt(args: argparse.Namespace) -> None:
+    tail = "Write a detailed story about a fox."
+    with server(args.base_url, args.start):
+        warm = stream_chat(args.base_url, args.model,
+                           build_prompt(args.prompt_lines, tail), 1)
+        print(f"== warmup: prompt {warm.prompt_tokens} tok, "
+              f"cached {warm.cached_tokens}, prompt {warm.prompt_tok_s:,.1f} tok/s ==")
+        bench_prompt(args.base_url, args.model, args.prompt_lines, tail, args.runs)
+
+
+def run_decode(args: argparse.Namespace) -> None:
+    tail = "Write a detailed story about a fox."
+    with server(args.base_url, args.start):
+        warm = stream_chat(args.base_url, args.model, build_prompt(1, tail), 1)
+        print(f"== warmup: prompt {warm.prompt_tokens} tok, "
+              f"cached {warm.cached_tokens} ==")
+        bench_decode(args.base_url, args.model, tail, args.decode_tokens, args.runs)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="c0ven 推理速度基准: pp 与 tg 分开测 (纯标准库 Python)")
-    parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
-    parser.add_argument("--model", default="default")
-    parser.add_argument("--runs", type=int, default=DEFAULT_RUNS)
-    parser.add_argument("--pp-lines", type=int, default=DEFAULT_PP_LINES,
-                        help="pp 长提示行数 (每行约 18 token, 880 行 ≈ 16k)")
-    parser.add_argument("--tg-tokens", type=int, default=DEFAULT_TG_TOKENS,
-                        help="tg 纯 decode 的 max_tokens")
-    parser.add_argument("--start", metavar="CMD", default=None,
-                        help="无现成服务时的启动命令, 测完自动停")
-    args = parser.parse_args()
+        description="c0ven 推理速度基准: prompt 与 decode 分两个子命令 "
+                    "(纯标准库 Python)")
+    sub = parser.add_subparsers(dest="command", required=True)
 
-    tail = "Write a detailed story about a fox."
-    with server(args.base_url, args.start):
-        warm = stream_chat(args.base_url, args.model,
-                           build_prompt(args.pp_lines, tail), 1)
-        print(f"== warmup: prompt {warm.prompt_tokens} tok, "
-              f"cached {warm.cached_tokens}, pp {warm.pp_tok_s:,.1f} tok/s ==")
-        bench_pp(args.base_url, args.model, args.pp_lines, tail, args.runs)
-        bench_tg(args.base_url, args.model, tail, args.tg_tokens, args.runs)
+    p_prompt = sub.add_parser("prompt", help="长提示 prefill 速度")
+    add_common_args(p_prompt)
+    p_prompt.add_argument("--prompt-lines", type=int, default=DEFAULT_PROMPT_LINES,
+                          help="长提示行数 (每行约 18 token, 880 行 ≈ 16k)")
+    p_prompt.set_defaults(func=run_prompt)
+
+    p_decode = sub.add_parser("decode", help="短提示纯 decode 速度")
+    add_common_args(p_decode)
+    p_decode.add_argument("--decode-tokens", type=int, default=DEFAULT_DECODE_TOKENS,
+                          help="纯 decode 的 max_tokens")
+    p_decode.set_defaults(func=run_decode)
+
+    args = parser.parse_args()
+    args.func(args)
 
 
 if __name__ == "__main__":

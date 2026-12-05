@@ -15,16 +15,14 @@ ENGINE_CACHE_DIR="$SCRIPT_DIR/cache"
 HOST=127.0.0.1
 PORT=8080
 SLOTS=1
-CONTEXT=200000
+CONTEXT=262144
 
 # 本机只有 A770, 只编 acm-g10 一档; 单家族 build 时 kernels.cmake 给出 acm 的 HPG SPIR-V 目录
 AOT_DEVICES="acm-g10"
 
-# 双卡显存装不下 IQ3_S 的专家, 放不下的部分留在 pinned RAM; 模型目录里没有 mmproj-*.gguf, vision 不加载
+# 双卡显存装不下 IQ3_S 的专家, 放不下的部分留在 pinned RAM
 # 前端自己只给 engine 一个临时目录, 所以 tensor 表要靠 --engine-arg 指到 cache 里, 重启不再重读 GGUF 头部
 ENGINE_ARGS=(
-    --engine-arg=--checkpoints=24
-    --engine-arg=--no-vision
     --engine-arg=--table-cache
     --engine-arg="$ENGINE_CACHE_DIR/tables"
 )
