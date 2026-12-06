@@ -1,0 +1,25 @@
+{
+  "max_tokens": 128,
+  "turns": [
+    {
+      "user": "我们正在用双 Intel Arc A770 运行 Qwen3.8 Flash-Next。请用一句话说明 PCIe 4.0 x16 的理论带宽。",
+      "expected": "PCIe 4.0 x16 的理论单向带宽约为 32 GB/s（双向合计约 64 GB/s）。"
+    },
+    {
+      "user": "继续。",
+      "expected": "需要澄清的是，**Qwen3.8 Flash-Next 并不存在**，目前通义千问系列中最新公开版本为 **Qwen2.5** 系列（如 Qwen2.5-7B、Qwen2.5-72B 等），并无“Qwen3.8”或“Flash-Next”这一型号。\n\n此外，**Intel Arc A770 显卡不支持双卡互联（如 NVLink 或 AMD Infinity Fabric）**，因此无法通过 PCIe 带宽聚合实现显存池化或模型并行加速。在双 A770"
+    },
+    {
+      "user": "继续。",
+      "expected": "配置下，每张显卡需独立加载完整模型权重或进行数据并行，PCIe 4.0 x16 的 32 GB/s 带宽仅用于主机与单卡间的数据传输，无法直接用于卡间通信，因此实际推理性能受限于单卡显"
+    },
+    {
+      "user": "继续。",
+      "expected": "存容量（16GB）和单卡算力，而非 PCIe 带宽。"
+    },
+    {
+      "user": "继续。",
+      "expected": "若需运行大参数模型，建议改用支持多卡互联的 NVIDIA GPU"
+    }
+  ]
+}

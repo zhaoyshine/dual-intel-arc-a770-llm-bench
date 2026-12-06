@@ -14,6 +14,7 @@ make build    # compile into build/, AOT kernels for acm-g10
 make start    # serve on 127.0.0.1:8080
 make bench-prompt   # inference speed benchmark: long-prompt prefill
 make bench-decode   # inference speed benchmark: short-prompt decode
+make e2e-test       # five-turn conversation compared verbatim with e2e.json
 ```
 
 The system needs `oneapi-level-zero-devel`, `intel-ocloc` (26.35 here; c0ven pins 26.40) and python3.14.
@@ -34,9 +35,15 @@ the image encoder has an Alchemist build.
 
 ## Results
 
-IQ3_S, medians and means of five runs each of `bench.py prompt` and `bench.py decode`:
-**Prompt 395.6 tok/s** on a 15,828-token prompt (mean; first token after 39.88-40.31 s, the five runs spread only
-392.6-396.9 tok/s, median 395.9) and **Decode 23.0 tok/s** from a short prompt at 1,024 tokens (21.4-25.1 tok/s, median
-22.5). Decode counters over those rounds: 1,913 rounds at 3.24 rows and 82.5 ms each, 2.32 tokens produced per
-round; 4,282 drafts, 2,532 accepted (59.1%), every draft from DFlash — lookup proposed none; 2,585 draft passes
-taking 25.9 s and 608 swap rounds taking 10.1 s.
+Each command starts its own server once and stops it at the end; a service already listening on 127.0.0.1:8080
+makes the command exit. Every subcommand passes `--engine-arg=--deterministic`, so the expert set is fixed at load.
+
+The speed commands run five times each and report the median and range. IQ3_S: **Prompt 518.2 tok/s** median on a
+15,914-token prompt (range 503.2-519.2, first token 30.65-31.63 s) and **Decode 21.6 tok/s** median from a short
+prompt at 1,024 tokens (range 16.8-22.9). Timing is at the client: prompt tokens over the time to the first chunk,
+the tokens after the first over the time from the first chunk to the last.
+
+`make e2e-test` adds `ENGINE_CPU_WORKERS=1`, which keeps the token sums reproducible across processes, and replays
+the five-turn conversation in `e2e.json`; every answer and every turn's prompt growth must agree. Expectations are
+tied to the model file, the c0ven commit and the build, so re-record them with `python3 bench.py e2e --record`
+after any of those change.

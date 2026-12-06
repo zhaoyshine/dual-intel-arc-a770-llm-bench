@@ -30,4 +30,5 @@ exec "$VENV/bin/python" -m frontend \
     --context "$CONTEXT" \
     --host "$HOST" \
     --port "$PORT" \
-    "${ENGINE_ARGS[@]}"
+    "${ENGINE_ARGS[@]}" \
+    "$@"
