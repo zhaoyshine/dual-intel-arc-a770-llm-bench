@@ -10,12 +10,14 @@ uv 0.12.22 in `.venv`.
 ## Use
 
 ```bash
-make build    # compile into build/, AOT kernels for acm-g10
+make build    # compile into build/<C0VEN_NAME>/, AOT kernels for acm-g10
 make start    # serve on 127.0.0.1:8080
 make bench-prompt   # inference speed benchmark: long-prompt prefill
 make bench-decode   # inference speed benchmark: short-prompt decode
 make e2e-test       # five-turn conversation compared verbatim with e2e.json
 ```
+
+`C0VEN_NAME` in `config.sh` picks the `opt/` checkout and its build directory; `.venv` and `cache/` are shared.
 
 The system needs `oneapi-level-zero-devel`, `intel-ocloc` (26.35 here; c0ven pins 26.40) and python3.14.
 

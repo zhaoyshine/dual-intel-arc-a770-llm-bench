@@ -9,12 +9,14 @@ c0ven 官方只发 Docker 镜像，这里把它的构建步骤搬到本机 Fedor
 ## 使用
 
 ```bash
-make build    # 编译，产物在 build/，AOT kernel 目标 acm-g10
+make build    # 编译，产物在 build/<C0VEN_NAME>/，AOT kernel 目标 acm-g10
 make start    # 启动服务 (127.0.0.1:8080)
 make bench-prompt   # 推理速度基准：长提示 prefill
 make bench-decode   # 推理速度基准：短提示纯 decode
 make e2e-test       # 五轮连续对话，逐字比对 e2e.json
 ```
+
+切变体只改 `config.sh` 的 `C0VEN_NAME`，它决定 `opt/` 下的源码目录和 build 目录；`.venv` 与 `cache/` 共用。
 
 系统依赖：`oneapi-level-zero-devel`、`intel-ocloc`（本机 26.35，c0ven 钉 26.40）、python3.14。
 

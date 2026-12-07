@@ -1,6 +1,7 @@
 #!/bin/bash
 
-C0VEN_DIR="$SCRIPT_DIR/opt/c0ven"
+C0VEN_NAME=c0ven
+C0VEN_DIR="$SCRIPT_DIR/opt/$C0VEN_NAME"
 # 路径布局与官方镜像的 /opt/llama.cpp 对齐
 LLAMA_CPP_DIR="$SCRIPT_DIR/opt/llama.cpp"
 # ADR-0012 固定的 ggml commit, c0ven 的 CPU 专家路径和 gguf-py 都依赖它
@@ -8,7 +9,7 @@ LLAMA_COMMIT=3cf03257f219afbe7334045ff7c6a06ac68c627d
 
 MODEL_FILE="$HOME/workspace/ai/models/ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF/IQ3_S/Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf"
 
-BUILD_DIR="$SCRIPT_DIR/build"
+BUILD_DIR="$SCRIPT_DIR/build/$C0VEN_NAME"
 VENV="$SCRIPT_DIR/.venv"
 UV_DIR="$SCRIPT_DIR/.uv"
 ENGINE_CACHE_DIR="$SCRIPT_DIR/cache"
