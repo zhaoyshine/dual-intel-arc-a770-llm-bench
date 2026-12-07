@@ -40,10 +40,13 @@ the image encoder has an Alchemist build.
 Each command starts its own server once and stops it at the end; a service already listening on 127.0.0.1:8080
 makes the command exit. Every subcommand passes `--engine-arg=--deterministic`, so the expert set is fixed at load.
 
-The speed commands run five times each and report the median and range. IQ3_S: **Prompt 518.2 tok/s** median on a
-15,914-token prompt (range 503.2-519.2, first token 30.65-31.63 s) and **Decode 21.6 tok/s** median from a short
-prompt at 1,024 tokens (range 16.8-22.9). Timing is at the client: prompt tokens over the time to the first chunk,
-the tokens after the first over the time from the first chunk to the last.
+The speed commands run five times each; the table lists every run and the median. Timing is at the client: prompt
+tokens over the time to the first chunk, the tokens after the first over the time from the first chunk to the last.
+
+| IQ3_S | Input | Output | Median | Runs | First token |
+|---|---|---|---|---|---|
+| Prompt | 15,911-15,917 tok | 1 tok | 377.1 tok/s | 377.2 / 379.7 / 376.7 / 376.8 / 377.1 tok/s | 41.91-42.25 s |
+| Decode | 90-95 tok | 1,024 tok | 20.8 tok/s | 20.3 / 20.8 / 24.1 / 19.8 / 23.6 tok/s | — |
 
 `make e2e-test` adds `ENGINE_CPU_WORKERS=1`, which keeps the token sums reproducible across processes, and replays
 the five-turn conversation in `e2e.json`; every answer and every turn's prompt growth must agree. Expectations are

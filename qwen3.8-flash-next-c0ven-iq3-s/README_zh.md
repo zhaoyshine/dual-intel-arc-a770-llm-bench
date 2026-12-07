@@ -37,10 +37,13 @@ copy-engine BAR-to-BAR 传输会让整机复位。
 每条命令只启动一次服务并在结束时停掉；127.0.0.1:8080 上已有服务时命令直接退出。所有子命令都带
 `--engine-arg=--deterministic`，专家集在加载时固定。
 
-测速子命令各跑五次，报中位数和范围。IQ3_S：**Prompt 518.2 tok/s**（中位数，15914-token 提示，范围
-503.2-519.2，首 token 30.65-31.63s）、**Decode 21.6 tok/s**（中位数，短提示、1024 token，范围 16.8-22.9）。
-计时在客户端：prompt 用提示 token 数除到首个 chunk 的时间，decode 用首 token 之后的 token 数除首个到最后一个
-chunk 的时间。
+测速子命令各跑五次，下表列出每次结果和中位数。计时在客户端：prompt 用提示 token 数除到首个 chunk 的时间，
+decode 用首 token 之后的 token 数除首个到最后一个 chunk 的时间。
+
+| IQ3_S | 输入 | 输出 | 中位数 | Runs | 首 token |
+|---|---|---|---|---|---|
+| Prompt | 15,911-15,917 token | 1 token | 377.1 tok/s | 377.2 / 379.7 / 376.7 / 376.8 / 377.1 tok/s | 41.91-42.25 s |
+| Decode | 90-95 token | 1,024 token | 20.8 tok/s | 20.3 / 20.8 / 24.1 / 19.8 / 23.6 tok/s | — |
 
 `make e2e-test` 额外设 `ENGINE_CPU_WORKERS=1`，让 token 求和跨进程可复现，重放 `e2e.json` 的五轮连续对话；
 每个回答和每轮 prompt 的增量都必须一致。期望值绑定模型文件、c0ven commit 和编译结果，任一变化后用
