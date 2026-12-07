@@ -3,23 +3,23 @@
   "turns": [
     {
       "user": "我们正在用双 Intel Arc A770 运行 Qwen3.8 Flash-Next。请用一句话说明 PCIe 4.0 x16 的理论带宽。",
-      "expected": "PCIe 4.0 x16 的理论单向带宽约为 32 GB/s（双向合计约 64 GB/s）。"
+      "expected": "PCIe 4.0 x16 接口的单向理论带宽约为 32 GB/s（双向合计约 64 GB/s）。"
     },
     {
       "user": "继续。",
-      "expected": "需要澄清的是，**Qwen3.8 Flash-Next 并不存在**，目前通义千问系列中最新公开版本为 **Qwen2.5** 系列（如 Qwen2.5-7B、Qwen2.5-72B 等），并无“Qwen3.8”或“Flash-Next”这一型号。\n\n此外，**Intel Arc A770 显卡不支持双卡互联（如 NVLink 或 AMD Infinity Fabric）**，因此无法通过 PCIe 带宽聚合实现显存池化或模型并行加速。在双 A770"
+      "expected": "在双 Intel Arc A770 运行 Qwen3.8 Flash-Next 的场景下，PCIe 4.0 x16 的 32 GB/s 单向带宽通常足以满足模型权重加载和推理时的数据吞吐需求，瓶颈更可能出现在显存容量或计算核心利用率上，而非总线传输速度。"
     },
     {
       "user": "继续。",
-      "expected": "配置下，每张显卡需独立加载完整模型权重或进行数据并行，PCIe 4.0 x16 的 32 GB/s 带宽仅用于主机与单卡间的数据传输，无法直接用于卡间通信，因此实际推理性能受限于单卡显"
+      "expected": "若需进一步压榨性能，可考虑启用 PCIe 4.0 的“直接内存访问”（DMA）优化或确保 BIOS 中开启了“Above 4G Decoding”与“Resizable BAR”，以最大化 Arc A770 对系统内存的访问效率，从而在 Qwen3.8 Flash-Next 的推理过程中减少 CPU-GPU 数据交换延迟。"
     },
     {
       "user": "继续。",
-      "expected": "存容量（16GB）和单卡算力，而非 PCIe 带宽。"
+      "expected": "此外，Intel Arc A770 支持 PCIe 4.0 x16，但需注意其实际有效带宽受限于 GPU 内部显存控制器与总线接口之间的数据调度效率，因此在运行 Qwen3.8 Flash-Next 这类大语言模型时，建议结合 Intel 的 OpenVINO 或 oneAPI 工具链进行算子融合与内存布局优化，以充分释放 PCIe 4.0 的带宽潜力并降低推理延迟。"
     },
     {
       "user": "继续。",
-      "expected": "若需运行大参数模型，建议改用支持多卡互联的 NVIDIA GPU"
+      "expected": "针对双卡配置，务必确认主板支持 PCIe 4.0 x8/x8 拆分模式（而非降级至 PCIe 3.0），因为若两张 A770 均运行在 PCIe 3.0 x8 模式下，单卡带宽将骤降至约 8 GB/s，这会成为 Qwen3.8 Flash-Next 多卡并行推理时严重的通信瓶颈，导致整体吞吐量远低于理论预期。"
     }
   ]
 }
