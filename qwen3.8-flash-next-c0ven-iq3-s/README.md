@@ -40,7 +40,7 @@ the image encoder has an Alchemist build.
 Each command starts its own server once and stops it at the end; a service already listening on 127.0.0.1:8080
 makes the command exit. Every subcommand passes `--engine-arg=--deterministic`, so the expert set is fixed at load.
 
-The speed commands run five times each; the table lists every run and the median. Timing is at the client: prompt
+The speed commands run five times each; the table lists every run and the median for c0ven's `main` branch. Timing is at the client: prompt
 tokens over the time to the first chunk, the tokens after the first over the time from the first chunk to the last.
 
 | IQ3_S | Input | Output | Median | Runs | First token |

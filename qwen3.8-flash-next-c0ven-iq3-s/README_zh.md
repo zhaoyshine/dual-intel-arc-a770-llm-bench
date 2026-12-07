@@ -37,7 +37,7 @@ copy-engine BAR-to-BAR 传输会让整机复位。
 每条命令只启动一次服务并在结束时停掉；127.0.0.1:8080 上已有服务时命令直接退出。所有子命令都带
 `--engine-arg=--deterministic`，专家集在加载时固定。
 
-测速子命令各跑五次，下表列出每次结果和中位数。计时在客户端：prompt 用提示 token 数除到首个 chunk 的时间，
+测速子命令各跑五次，下表是 c0ven `main` 分支的速度结果，列出每次结果和中位数。计时在客户端：prompt 用提示 token 数除到首个 chunk 的时间，
 decode 用首 token 之后的 token 数除首个到最后一个 chunk 的时间。
 
 | IQ3_S | 输入 | 输出 | 中位数 | Runs | 首 token |
