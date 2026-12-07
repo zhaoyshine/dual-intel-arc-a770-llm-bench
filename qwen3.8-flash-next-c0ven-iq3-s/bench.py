@@ -21,6 +21,7 @@ from typing import Iterator
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_START = str(SCRIPT_DIR / "start.sh")
 E2E_FIXTURE = SCRIPT_DIR / "e2e.json"
+CACHE_DIR = SCRIPT_DIR / "cache"
 DETERMINISTIC = ("--engine-arg=--deterministic",)
 DEFAULT_BASE_URL = "http://127.0.0.1:8080"
 DEFAULT_RUNS = 5
@@ -121,10 +122,17 @@ def healthy(base_url: str) -> bool:
         return False
 
 
+def clear_plan_cache() -> None:
+    for pattern in ("cost-*", "working-*"):
+        for path in CACHE_DIR.glob(pattern):
+            path.unlink()
+
+
 @contextmanager
 def server(base_url: str, cmd: list[str], env: dict[str, str] | None = None) -> Iterator[None]:
     if healthy(base_url):
         sys.exit(f"错误: {base_url} 已有服务在跑; benchmark 自己启动服务, 先停掉它")
+    clear_plan_cache()
     print(f"== 启动服务: {shlex.join(cmd)} ==")
     started = time.monotonic()
     proc = subprocess.Popen(cmd, env={**os.environ, **(env or {})},

@@ -75,6 +75,8 @@ else
 fi
 echo "== CPU 等级: $levels =="
 
+rm -f "$ENGINE_CACHE_DIR"/cost-* "$ENGINE_CACHE_DIR"/working-*
+
 echo "== configure $BUILD_DIR =="
 cmake -S "$C0VEN_DIR" -B "$BUILD_DIR" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
