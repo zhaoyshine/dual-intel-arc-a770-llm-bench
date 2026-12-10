@@ -44,6 +44,8 @@ decode 用首 token 之后的 token 数除首个到最后一个 chunk 的时间�
 |---|---|---|---|---|---|---|
 | main | Prompt | 15,911-15,917 token | 1 token | 377.1 tok/s | 377.2 / 379.7 / 376.7 / 376.8 / 377.1 tok/s | 41.91-42.25 s |
 | main | Decode | 90-95 token | 1,024 token | 20.8 tok/s | 20.3 / 20.8 / 24.1 / 19.8 / 23.6 tok/s | — |
+| alchemist（`bc6b134`） | Prompt | 15,914-15,916 token | 1 token | 579.3 tok/s | 605.4 / 608.6 / 579.3 / 551.9 / 568.6 tok/s | 26.15-28.84 s |
+| alchemist（`bc6b134`） | Decode | 106-107 token | 1,024 token | 30.2 tok/s | 30.8 / 29.6 / 30.2 / 32.0 / 29.5 tok/s | — |
 
 `make e2e-test` 额外设 `ENGINE_CPU_WORKERS=1`，让 token 求和跨进程可复现，重放 `e2e.json` 的五轮连续对话；
 每个回答和每轮 prompt 的增量都必须一致。期望值绑定模型文件、c0ven commit 和编译结果，任一变化后用

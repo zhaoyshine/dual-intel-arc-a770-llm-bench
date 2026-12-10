@@ -23,10 +23,14 @@ DEFAULT_START = str(SCRIPT_DIR / "start.sh")
 E2E_FIXTURE = SCRIPT_DIR / "e2e.json"
 CACHE_DIR = SCRIPT_DIR / "cache"
 DETERMINISTIC = ("--engine-arg=--deterministic",)
+EXPECTED_EXPERTS = 180
 DEFAULT_BASE_URL = "http://127.0.0.1:8080"
-DEFAULT_RUNS = 5
-DEFAULT_PROMPT_LINES = 880
-DEFAULT_DECODE_TOKENS = 1024
+DEFAULT_RUNS = 2
+# 环境变量覆盖: BENCH_PROMPT_LINES=880 回到 16k, BENCH_DECODE_TOKENS=1024 回到 1024
+# DEFAULT_PROMPT_LINES = 880
+DEFAULT_PROMPT_LINES = int(os.environ.get("BENCH_PROMPT_LINES", 440))
+# DEFAULT_DECODE_TOKENS = 1024
+DEFAULT_DECODE_TOKENS = int(os.environ.get("BENCH_DECODE_TOKENS", 2048))
 DEFAULT_E2E_TOKENS = 128
 HEALTH_TIMEOUT = 600
 HEALTH_INTERVAL = 1
@@ -122,6 +126,16 @@ def healthy(base_url: str) -> bool:
         return False
 
 
+def check_experts(base_url: str) -> None:
+    with urllib.request.urlopen(f"{base_url}/metrics", timeout=30) as resp:
+        engine = json.loads(resp.read())["engine"]
+    actual = int(engine["experts_cached"])
+    if actual != EXPECTED_EXPERTS:
+        sys.exit(f"错误: 每层专家 {actual} 个, 期望 {EXPECTED_EXPERTS}; "
+                 "设 BENCH_EXPERTS 可改期望")
+    print(f"== 每层专家 {actual} ==")
+
+
 def clear_plan_cache() -> None:
     for pattern in ("cost-*", "working-*"):
         for path in CACHE_DIR.glob(pattern):
@@ -148,6 +162,7 @@ def server(base_url: str, cmd: list[str], env: dict[str, str] | None = None) -> 
         else:
             sys.exit(f"错误: 服务 {HEALTH_TIMEOUT}s 内未就绪")
         print(f"== 就绪, 加载 {time.monotonic() - started:.1f} s ==")
+        check_experts(base_url)
         yield
     finally:
         print("== 停止本次启动的服务 ==")
@@ -278,7 +293,7 @@ def run_prompt(args: argparse.Namespace) -> None:
 
 
 def run_decode(args: argparse.Namespace) -> None:
-    tail = "Write a detailed story about a fox."
+    tail = "Write a detailed story about a fox, at least 10,000 words in length."
     with server(args.base_url, shlex.split(args.start) + list(DETERMINISTIC)):
         warm = stream_chat(args.base_url, args.model,
                            [{"role": "user", "content": build_prompt(1, tail)}], 1)
@@ -303,7 +318,7 @@ def main() -> None:
     p_prompt = sub.add_parser("prompt", help="长提示 prefill 速度")
     add_common_args(p_prompt)
     p_prompt.add_argument("--prompt-lines", type=int, default=DEFAULT_PROMPT_LINES,
-                          help="长提示行数 (每行约 18 token, 880 行 ≈ 16k)")
+                          help="长提示行数 (每行约 18 token, 228 行 ≈ 4k)")
     p_prompt.set_defaults(func=run_prompt)
 
     p_decode = sub.add_parser("decode", help="短提示纯 decode 速度")

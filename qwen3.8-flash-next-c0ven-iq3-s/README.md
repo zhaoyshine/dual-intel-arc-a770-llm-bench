@@ -47,6 +47,8 @@ prompt tokens over the time to the first chunk, the tokens after the first over 
 |---|---|---|---|---|---|---|
 | main | Prompt | 15,911-15,917 tok | 1 tok | 377.1 tok/s | 377.2 / 379.7 / 376.7 / 376.8 / 377.1 tok/s | 41.91-42.25 s |
 | main | Decode | 90-95 tok | 1,024 tok | 20.8 tok/s | 20.3 / 20.8 / 24.1 / 19.8 / 23.6 tok/s | — |
+| alchemist (`bc6b134`) | Prompt | 15,914-15,916 tok | 1 tok | 579.3 tok/s | 605.4 / 608.6 / 579.3 / 551.9 / 568.6 tok/s | 26.15-28.84 s |
+| alchemist (`bc6b134`) | Decode | 106-107 tok | 1,024 tok | 30.2 tok/s | 30.8 / 29.6 / 30.2 / 32.0 / 29.5 tok/s | — |
 
 `make e2e-test` adds `ENGINE_CPU_WORKERS=1`, which keeps the token sums reproducible across processes, and replays
 the five-turn conversation in `e2e.json`; every answer and every turn's prompt growth must agree. Expectations are

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-C0VEN_NAME=c0ven
+C0VEN_NAME=alchemist
 C0VEN_DIR="$SCRIPT_DIR/opt/$C0VEN_NAME"
 # 路径布局与官方镜像的 /opt/llama.cpp 对齐
 LLAMA_CPP_DIR="$SCRIPT_DIR/opt/llama.cpp"
@@ -24,6 +24,7 @@ AOT_DEVICES="acm-g10"
 # 双卡显存装不下 IQ3_S 的专家, 放不下的部分留在 pinned RAM
 # 前端自己只给 engine 一个临时目录, 所以 tensor 表要靠 --engine-arg 指到 cache 里, 重启不再重读 GGUF 头部
 ENGINE_ARGS=(
+    --engine-arg=--hugepages
     --engine-arg=--table-cache
     --engine-arg="$ENGINE_CACHE_DIR/tables"
 )

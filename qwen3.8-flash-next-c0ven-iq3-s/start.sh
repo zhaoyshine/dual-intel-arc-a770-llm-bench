@@ -22,6 +22,7 @@ export ENGINE_LIBRARY="$BUILD_DIR/core/libengine.so"
 export ENGINE_CACHE_DIR
 export PYTHONPATH="$C0VEN_DIR"
 export ENGINE_NO_P2P=1
+export ALCHEMIST_PREF_ON="${ALCHEMIST_PREF_ON:-1}"
 
 cd "$C0VEN_DIR"
 exec "$VENV/bin/python" -m frontend \
