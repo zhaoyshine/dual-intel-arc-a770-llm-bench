@@ -13,6 +13,13 @@ case "${1:-}" in
     *)         err "用法: ./build.sh" ;;
 esac
 
+# GPU 工具链钉到 ADR-0002/Dockerfile 的版本，见 toolchain.sh
+"$SCRIPT_DIR/toolchain.sh"
+TOOLCHAIN_ROOT="$SCRIPT_DIR/toolchain/root"
+OCLOC="$TOOLCHAIN_ROOT/usr/bin/ocloc-26.40.1"
+export LD_LIBRARY_PATH="$TOOLCHAIN_ROOT/usr/local/lib:$TOOLCHAIN_ROOT/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PKG_CONFIG_PATH="$TOOLCHAIN_ROOT/usr/lib/x86_64-linux-gnu/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+
 [[ -f "$C0VEN_DIR/CMakeLists.txt" ]] || err "找不到 c0ven 源码 $C0VEN_DIR"
 pkg-config --exists level-zero ||
     err "缺 level-zero 开发包, 安装: sudo dnf install oneapi-level-zero-devel"
@@ -21,7 +28,7 @@ if [[ -f "$BUILD_DIR/CMakeCache.txt" ]]; then
     home="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$BUILD_DIR/CMakeCache.txt" | head -1)"
     [[ "$home" = "$C0VEN_DIR" ]] || err "$BUILD_DIR 是 $home 的编译产物 (先 rm -rf $BUILD_DIR)"
 fi
-command -v ocloc >/dev/null || err "缺 ocloc, 安装: sudo dnf install intel-ocloc"
+[[ -x "$OCLOC" ]] || err "缺钉住的 ocloc: $OCLOC"
 [[ -f "$MODEL_FILE" ]] || err "找不到模型 $MODEL_FILE"
 
 # ggml 直接用 opt/llama.cpp, 它的 git HEAD 必须等于 c0ven 引用的 LLAMA_COMMIT
@@ -82,7 +89,11 @@ cmake -S "$C0VEN_DIR" -B "$BUILD_DIR" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DENGINE_GGML_DIR="$ggml_dir" \
     -DENGINE_CPU_LEVELS="$levels" \
-    -DENGINE_AOT_DEVICES="$AOT_DEVICES"
+    -DENGINE_AOT_DEVICES="$AOT_DEVICES" \
+    -DENGINE_OCLOC="$OCLOC" \
+    -U 'LEVEL_ZERO_*' \
+    -U 'pkgcfg_lib_LEVEL_ZERO_*' \
+    -U '__pkg_config_checked_LEVEL_ZERO'
 
 echo "== build c0ven =="
 cmake --build "$BUILD_DIR"
