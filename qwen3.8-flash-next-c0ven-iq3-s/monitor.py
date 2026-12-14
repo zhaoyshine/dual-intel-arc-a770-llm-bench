@@ -56,10 +56,6 @@ class Poller:
                 pass
             else:
                 with self.lock:
-                    if not payload.get("core") and self._payload:
-                        # 引擎跑长提示时 STATS 会超时, totals 仍在: 沿用上一份 core
-                        payload = {**payload, "core": self._payload["core"],
-                                   "derived": self._payload.get("derived") or {}}
                     self._payload = payload
                     self.last_good = time.monotonic()
                 if self._props is None:
@@ -169,7 +165,12 @@ class Rates:
         self.prompt = 0.0
 
     def add(self, core: dict, now: float) -> None:
-        sample = {key: num(core.get(key)) for key in self.COUNTERS}
+        if core:
+            sample = {key: num(core.get(key)) for key in self.COUNTERS}
+        elif self.samples:
+            sample = dict(self.samples[-1][1])   # STATS 超时缺 core: 按无进度计, 不误判重启
+        else:
+            sample = dict.fromkeys(self.COUNTERS, 0.0)
         self.samples = [(t, s) for t, s in self.samples if now - t <= self.window_s]
         first = self.samples[0][1] if self.samples else sample
         delta = {key: sample[key] - first[key] for key in self.COUNTERS}
@@ -228,15 +229,15 @@ def bar(frac: float | None, width: int, color: str = ACCENT) -> Text:
 
 
 def fnum(v: float | None, digits: int = 1, unit: str = "") -> str:
-    return "--" if v is None else f"{v:,.{digits}f}{unit}"
+    return f"{(0.0 if v is None else v):,.{digits}f}{unit}"
 
 
 def ms(v: float | None) -> str:
-    return "--" if v is None else f"{v:,.1f} ms"
+    return f"{(0.0 if v is None else v):,.1f} ms"
 
 
 def pct(v: float | None) -> str:
-    return "--" if v is None else f"{v * 100:.1f}%"
+    return f"{(0.0 if v is None else v) * 100:.1f}%"
 
 
 _DIGITS: dict[str, tuple[str, ...]] = {
@@ -275,8 +276,9 @@ def _halves(top: str, bottom: str) -> str:
 
 
 def big_rate(value: float | None, color: str = ACCENT) -> list[Text]:
-    label = f"{value:,.1f}" if value is not None else "--"
-    if value is None or len(label) > 9:
+    value = 0.0 if value is None else value
+    label = f"{value:,.1f}"
+    if len(label) > 9:
         return [Text(label + " tok/s", style=f"bold {color}")]
     return [Text(" ".join(_halves(_DIGITS[ch][2 * row], _DIGITS[ch][2 * row + 1]) for ch in label),
                  style=f"bold {color}", no_wrap=True) for row in range(5)]
@@ -306,9 +308,7 @@ def tile(title: str, big: str, sub: str | Text, series: Text, width: int | None 
                  **({"width": width} if width else {}))
 
 
-def phase(live: dict, state: str) -> tuple[str, str]:
-    if state != "LIVE":
-        return "offline", f"bold {RED}"
+def phase(live: dict) -> tuple[str, str]:
     if live.get("writing"):
         return "decoding", f"bold {ACCENT}"
     if live.get("reading"):
@@ -374,7 +374,7 @@ def header(url: str, state: str, live: dict, width: int) -> Group:
     left = Text(no_wrap=True, overflow="crop")
     left.append("C0VEN OVERVIEW", style=f"bold {ACCENT}")
     left.append("   " + url, style=ACCENT)
-    label, style = phase(live, state)
+    label, style = phase(live)
     right = Text(no_wrap=True)
     right.append("● " + label, style=style)
     right.append("   ")
@@ -385,8 +385,7 @@ def header(url: str, state: str, live: dict, width: int) -> Group:
 
 
 def k(v: float | None, digits: int = 1) -> str:
-    if v is None:
-        return "--"
+    v = 0.0 if v is None else v
     return f"{v / 1e6:.{digits}f}M" if v >= 1e6 else f"{v / 1e3:.{digits}f}K" if v >= 1e3 else f"{v:,.0f}"
 
 
@@ -487,12 +486,12 @@ def finish_style(finish: object) -> str:
 def req_pp(r: dict) -> str:
     """缓存命中的前缀不读, 与 engine 的 prompt_tokens_per_sec 一致。"""
     pm, pt_, cached = num(r.get("prompt_ms")), n(r.get("prompt_tokens")), n(r.get("cached_tokens"))
-    return f"{max(0, pt_ - cached) / pm * 1000:,.0f}" if pm > 0 else "--"
+    return f"{max(0, pt_ - cached) / pm * 1000:,.0f}" if pm > 0 else "0"
 
 
 def req_tg(r: dict) -> str:
     dm, ct = num(r.get("decode_ms")), n(r.get("completion_tokens"))
-    return f"{ct / dm * 1000:,.1f}" if dm > 0 and ct >= 2 else "--"
+    return f"{ct / dm * 1000:,.1f}" if dm > 0 and ct >= 2 else "0"
 
 
 def _f(v: object) -> str:
@@ -598,16 +597,12 @@ def facts(m: dict, core: dict, eng: dict, width: int) -> tuple[Panel, Panel]:
            kv(" (", pct(der.get("draft_pass_share")) + ")"))
     st_row("", kv("undrafted steps ", pct(der.get("undrafted_share"))),
            dot, kv("rounds while reading ", pct(der.get("reading_round_share"))))
-    depths = " ".join(f"@{d} {pct(der.get(f'layer_accepted_at_{d}'))}"
-                      for d in range(1, 8) if der.get(f"layer_accepted_at_{d}") is not None)
+    depths = " ".join(f"@{d} {pct(der.get(f'layer_accepted_at_{d}'))}" for d in range(1, 8))
     stops = " ".join(f"{label} {pct(der.get(f'layer_stopped_at_{key}'))}"
                      for key, label in (("max", "max"), ("share", "share"),
-                                        ("p", "min_p"), ("choice", "core's choice"))
-                     if der.get(f"layer_stopped_at_{key}") is not None)
-    if depths:
-        st_row("draft", kv("accepted ", depths))
-    if stops:
-        st_row("", kv("stopped ", stops))
+                                        ("p", "min_p"), ("choice", "core's choice")))
+    st_row("draft", kv("accepted ", depths))
+    st_row("", kv("stopped ", stops))
 
     return (Panel(st, title=Text("Stats", style="dim"), title_align="left", border_style="dim",
                   box=box.ROUNDED, width=width, padding=(0, 1)),
@@ -620,7 +615,7 @@ def recent_table(recent: list, width: int) -> Panel:
     for col in ("finish", "prompt", "cached", "output", "time", "queue", "prompt tok/s",
                 "decode tok/s", "steps", "drafts", "accepted"):
         table.add_column(col, justify="left" if col == "finish" else "right", style="dim" if col == "finish" else "")
-    for r in recent:
+    for r in recent[-RecentLog.MAX:]:
         table.add_row(
             Text(str(r.get("finish", "-")), style=finish_style(r.get("finish"))),
             f"{n(r.get('prompt_tokens')):,}", f"{n(r.get('cached_tokens')):,}",
@@ -628,6 +623,8 @@ def recent_table(recent: list, width: int) -> Panel:
             f"{num(r.get('seconds')):,.3f}s", ms(opt(r.get("queue_ms"))), req_pp(r), req_tg(r),
             f"{n(r.get('steps')):,}", f"{n(r.get('drafts')):,}", f"{n(r.get('accepted')):,}",
         )
+    for _ in range(RecentLog.MAX - min(len(recent), RecentLog.MAX)):
+        table.add_row(*[""] * 11)
     return Panel(table, title=Text(f"Recent requests · {len(recent)}", style="dim"), title_align="left",
                  border_style="dim", box=box.ROUNDED, padding=(0, 1), width=width)
 
@@ -791,19 +788,25 @@ def main() -> None:
             raw, fresh, fresh_name = poller.current()
             props = fresh or props
             model_name = fresh_name or model_name
+            now = time.monotonic()
             if raw is not None and raw != doc_raw:
                 live = api_values(raw)
-                rates.add(raw.get("core") or {}, time.monotonic())
+                log.update(raw.get("recent") or [])
+            good = poller.last_good
+            if good and now - good < args.interval + 3:
+                state = "LIVE"
+            elif good and now - good < 30:
+                state = "STALE"
+            else:
+                state = "DISCONNECTED"
+            fed = raw is not None and state != "DISCONNECTED"
+            if fed:
+                rates.add(raw.get("core") or {}, now)
                 live["live_prompt_tps"] = rates.prompt
                 live["live_decode_tps"] = rates.decode
                 hist.add(live)
-                log.update(raw.get("recent") or [])
-                state = "LIVE"
-            else:
-                good = poller.last_good
-                state = ("STALE" if good and (time.monotonic() - good) < 30 else "DISCONNECTED")
             size = console.size
-            if doc is None or raw != doc_raw or state != doc_state or size != doc_size:
+            if doc is None or raw != doc_raw or state != doc_state or size != doc_size or fed:
                 width = min(size.width, MAX_WIDTH)
                 group: Group = (
                     render({**raw, "recent": log.items}, live, hist, state, props, model_name,
