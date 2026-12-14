@@ -143,7 +143,8 @@ def clear_plan_cache() -> None:
 
 
 @contextmanager
-def server(base_url: str, cmd: list[str], env: dict[str, str] | None = None) -> Iterator[None]:
+def server(base_url: str, cmd: list[str], env: dict[str, str] | None = None,
+           check: bool = True) -> Iterator[None]:
     if healthy(base_url):
         sys.exit(f"错误: {base_url} 已有服务在跑; benchmark 自己启动服务, 先停掉它")
     clear_plan_cache()
@@ -162,7 +163,8 @@ def server(base_url: str, cmd: list[str], env: dict[str, str] | None = None) -> 
         else:
             sys.exit(f"错误: 服务 {HEALTH_TIMEOUT}s 内未就绪")
         print(f"== 就绪, 加载 {time.monotonic() - started:.1f} s ==")
-        check_experts(base_url)
+        if check:
+            check_experts(base_url)
         yield
     finally:
         print("== 停止本次启动的服务 ==")
@@ -283,7 +285,7 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
 
 def run_prompt(args: argparse.Namespace) -> None:
     tail = "Write a detailed story about a fox."
-    with server(args.base_url, shlex.split(args.start) + list(DETERMINISTIC)):
+    with server(args.base_url, shlex.split(args.start), check=False):
         warm = stream_chat(args.base_url, args.model,
                            [{"role": "user", "content": build_prompt(args.prompt_lines, tail)}], 1)
         print(f"== warmup: prompt {warm.prompt_tokens} tok, "
@@ -294,7 +296,7 @@ def run_prompt(args: argparse.Namespace) -> None:
 
 def run_decode(args: argparse.Namespace) -> None:
     tail = "Write a detailed story about a fox, at least 10,000 words in length."
-    with server(args.base_url, shlex.split(args.start) + list(DETERMINISTIC)):
+    with server(args.base_url, shlex.split(args.start), check=False):
         warm = stream_chat(args.base_url, args.model,
                            [{"role": "user", "content": build_prompt(1, tail)}], 1)
         print(f"== warmup: prompt {warm.prompt_tokens} tok, "
